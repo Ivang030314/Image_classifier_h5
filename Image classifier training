@@ -1,0 +1,176 @@
+___________________________________
+# training of the model | python |
+___________________________________
+
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Conv2D, MaxPooling2D, Dense, Input, Dropout, BatchNormalization, GlobalAveragePooling2D
+from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau, ModelCheckpoint
+import os
+import matplotlib.pyplot as plt
+import tensorflow as tf
+
+DATASET_PATH = "dataset/"
+IMAGE_SIZE = (128, 128)
+BATCH_SIZE = 4
+EPOCHS = 50
+
+num_classes = len([
+    folder for folder in os.listdir(DATASET_PATH)
+    if os.path.isdir(os.path.join(DATASET_PATH, folder))
+])
+
+class_mode = "binary" if num_classes == 2 else "categorical"
+
+
+# Training image generator
+train_datagen = ImageDataGenerator(
+    rescale=1./255,
+    validation_split=0.2,
+    rotation_range=15,
+    horizontal_flip=True,
+    zoom_range=0.15
+)
+
+
+# Validation image generator
+validation_datagen = ImageDataGenerator(
+    rescale=1./255,
+    validation_split=0.2
+)
+
+
+# Training data
+train_data = train_datagen.flow_from_directory(
+    DATASET_PATH,
+    target_size=IMAGE_SIZE,
+    batch_size=BATCH_SIZE,
+    class_mode=class_mode,
+    subset="training",
+    seed=42,
+    shuffle=True
+)
+
+
+# Validation data
+validation_data = validation_datagen.flow_from_directory(
+    DATASET_PATH,
+    target_size=IMAGE_SIZE,
+    batch_size=BATCH_SIZE,
+    class_mode=class_mode,
+    subset="validation",
+    seed=42,
+    shuffle=False
+)
+
+
+# Create model
+model = Sequential([
+
+    Input(shape=(128, 128, 3)),
+
+    Conv2D(16, (3, 3), activation="relu", padding="same"),
+    BatchNormalization(),
+    MaxPooling2D(2, 2),
+
+    Conv2D(32, (3, 3), activation="relu", padding="same"),
+    BatchNormalization(),
+    MaxPooling2D(2, 2),
+
+    Conv2D(64, (3, 3), activation="relu", padding="same"),
+    BatchNormalization(),
+    MaxPooling2D(2, 2),
+
+    GlobalAveragePooling2D(),
+
+    Dense(128, activation="relu"),
+    Dropout(0.4),
+
+    Dense(
+        1 if num_classes == 2 else num_classes,
+        activation="sigmoid" if num_classes == 2 else "softmax"
+    )
+])
+
+
+# Compile model
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=0.001),
+    loss="binary_crossentropy" if num_classes == 2 else "categorical_crossentropy",
+    metrics=["accuracy"]
+)
+
+
+# Callbacks
+callbacks = [
+
+    EarlyStopping(
+        monitor="val_loss",
+        patience=8,
+        restore_best_weights=True
+    ),
+
+    ReduceLROnPlateau(
+        monitor="val_loss",
+        factor=0.5,
+        patience=3,
+        min_lr=0.00001
+    ),
+
+    ModelCheckpoint(
+        "image_classifier.h5",
+        monitor="val_accuracy",
+        save_best_only=True,
+        verbose=1
+    )
+]
+
+
+# Display model
+model.summary()
+
+
+# Train model
+history = model.fit(
+    train_data,
+    validation_data=validation_data,
+    epochs=EPOCHS,
+    callbacks=callbacks
+)
+
+
+# Load best model
+model = tf.keras.models.load_model("image_classifier.h5")
+
+
+# Accuracy graph
+plt.plot(history.history["accuracy"], label="Training Accuracy")
+plt.plot(history.history["val_accuracy"], label="Validation Accuracy")
+
+plt.title("Model Accuracy")
+plt.xlabel("Epoch")
+plt.ylabel("Accuracy")
+plt.legend()
+plt.grid()
+plt.show()
+
+
+# Loss graph
+plt.plot(history.history["loss"], label="Training Loss")
+plt.plot(history.history["val_loss"], label="Validation Loss")
+
+plt.title("Model Loss")
+plt.xlabel("Epoch")
+plt.ylabel("Loss")
+plt.legend()
+plt.grid()
+plt.show()
+
+
+# Evaluate model
+loss, accuracy = model.evaluate(validation_data)
+
+print(f"Validation Accuracy: {accuracy * 100:.2f}%")
+print(f"Validation Loss: {loss:.4f}")
+
+print("Training completed!")
