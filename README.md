@@ -1,4 +1,3 @@
-# pibble-creations
 
 # Image Classification
 
